@@ -1,0 +1,1828 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpRight,
+  ChevronLeft,
+  Plus,
+  Trash2,
+  Edit3,
+  Save,
+  Lock,
+  Unlock,
+  Sun,
+  Moon,
+  Image as ImageIcon,
+  Film,
+  FileText,
+  Globe,
+  Type,
+  PenTool,
+  UploadCloud,
+  Sparkles,
+  Loader2,
+  Wand2,
+  Layers,
+  ExternalLink,
+  Monitor,
+  X,
+  List,
+  Check,
+  AlertCircle
+} from 'lucide-react';
+
+// --- KONFIGURATION ---
+const PROJECT_LIVE_URL = "http://127.0.0.1:3002/index.html?serverWindowId=9bc20ce7-6710-4f85-95ba-7fe050d9f5ba";
+const ADMIN_PASSWORD = "1234";
+const CATEGORIES = ["Alle", "HKB A", "HKB B", "HKB E", "HKB F", "ÜKs"];
+
+// --- GEMINI API INTEGRATION ---
+const callGeminiAPI = async (prompt) => {
+  const apiKey = ""; // Wird in der Umgebung automatisch injiziert
+  const maxRetries = 4;
+  const baseDelay = 1000;
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            systemInstruction: {
+              parts: [
+                {
+                  text: "Du bist ein professioneller Schreibassistent für das Lernportfolio von Livio Senti. Antworte auf Deutsch (Schweizer Rechtschreibung mit ss statt ß), präzise und ohne einleitende Erklärungen. Gib nur den überarbeiteten Text zurück."
+                }
+              ]
+            }
+          })
+        }
+      );
+
+      if (!response.ok) throw new Error(`HTTP Fehler: ${response.status}`);
+      const data = await response.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    } catch (error) {
+      if (attempt === maxRetries - 1) return null;
+      await new Promise((resolve) => setTimeout(resolve, baseDelay * Math.pow(2, attempt)));
+    }
+  }
+  return null;
+};
+
+// --- INITIALE PROJEKTE (Direkt als Projekte organisiert mit Titelbildern) ---
+const INITIAL_PROJECTS = [
+  {
+    id: 'static_zielgerade',
+    title: "Auf der Zielgeraden",
+    category: "HKB A",
+    role: "Fotografie & Webdesign",
+    year: "2025",
+    description: "Modulübergreifendes Portfolio über Geschwindigkeit, Technik und Motorsport-Fotografie. Kombiniert HKB A, B und E in einer interaktiven Webanwendung.",
+    coverImage: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?q=80&w=1800&auto=format&fit=crop",
+    liveUrl: PROJECT_LIVE_URL,
+    isStatic: true,
+    content: []
+  },
+  {
+    id: 'proj_branding_02',
+    title: "Visuelle Identität & Layout",
+    category: "HKB B",
+    role: "Typografie & Corporate Design",
+    year: "2025",
+    description: "Entwicklung eines modernen Erscheinungsbilds mit Fokus auf Raster-Systeme, Kontrast und reduzierter Schweizer Typografie für Web und Print.",
+    coverImage: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1800&auto=format&fit=crop",
+    liveUrl: "",
+    isStatic: false,
+    content: [
+      {
+        id: 101,
+        type: 'heading',
+        value: 'Konzept & Gestaltungsraster'
+      },
+      {
+        id: 102,
+        type: 'text',
+        value: 'In diesem Projekt wurden die Grundlagen der visuellen Gestaltung untersucht. Durch den gezielten Einsatz von Weissraum, klaren Schriftgrössen und starken Bildausschnitten entsteht eine ruhige und dennoch spannende Benutzerführung.'
+      }
+    ]
+  },
+  {
+    id: 'proj_ict_03',
+    title: "ICT Infrastruktur & Cloud",
+    category: "HKB E",
+    role: "Netzwerk & Kollaboration",
+    year: "2025",
+    description: "Planung und Dokumentation moderner Arbeitsumgebungen, Dateimanagement-Strukturen und effizienter Kollaborationstools im Team.",
+    coverImage: "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=1800&auto=format&fit=crop",
+    liveUrl: "",
+    isStatic: false,
+    content: [
+      {
+        id: 201,
+        type: 'heading',
+        value: 'Systemarchitektur'
+      },
+      {
+        id: 202,
+        type: 'text',
+        value: 'Dokumentation der wichtigsten Netzwerkgrundlagen, Sicherheitskonzepte und Cloud-Workflows für produktives Arbeiten im Alltag.'
+      }
+    ]
+  },
+  {
+    id: 'proj_iperka_04',
+    title: "Projektmanagement IPERKA",
+    category: "HKB F",
+    role: "Planung & Steuerung",
+    year: "2026",
+    description: "Strukturierte Durchführung eines Praxisprojekts nach den sechs Phasen der IPERKA-Methode inklusive Zeitplan, Ressourcen und Auswertung.",
+    coverImage: "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?q=80&w=1800&auto=format&fit=crop",
+    liveUrl: "",
+    isStatic: false,
+    content: [
+      {
+        id: 301,
+        type: 'heading',
+        value: 'Ablauf & Reflexion'
+      },
+      {
+        id: 302,
+        type: 'text',
+        value: 'Von der ersten Informationsbeschaffung bis zur finalen Auswertung wurden alle Meilensteine sauber dokumentiert und laufend überprüft.'
+      }
+    ]
+  },
+  {
+    id: 'proj_uek_05',
+    title: "Überbetriebliche Kurse",
+    category: "ÜKs",
+    role: "Praxis-Workshops",
+    year: "2026",
+    description: "Gesammelte Resultate, Medienproduktionen und persönliche Reflexionen aus den praxisorientierten überbetrieblichen Kursen.",
+    coverImage: "https://images.unsplash.com/photo-1536240478700-b869070f9279?q=80&w=1800&auto=format&fit=crop",
+    liveUrl: "",
+    isStatic: false,
+    content: []
+  }
+];
+
+// --- HELPER: ZAHLEN FORMATIEREN (001) ---
+const padIndex = (num) => String(num).padStart(3, '0');
+const mod = (n, m) => ((n % m) + m) % m;
+
+// --- TOAST BENACHRICHTIGUNG (Ersatz für alert) ---
+const Toast = ({ toast, onClose }) => {
+  if (!toast) return null;
+  return (
+    <div className="fixed bottom-6 right-6 z-[200] flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-zinc-900/95 text-white border border-white/15 shadow-2xl backdrop-blur-xl animate-fade-in">
+      {toast.type === 'error' ? (
+        <AlertCircle size={18} className="text-red-400 shrink-0" />
+      ) : (
+        <Check size={18} className="text-green-400 shrink-0" />
+      )}
+      <span className="text-sm font-medium">{toast.message}</span>
+      <button onClick={onClose} className="text-white/40 hover:text-white ml-2">
+        <X size={16} />
+      </button>
+    </div>
+  );
+};
+
+// --- BESTÄTIGUNGS-MODAL (Ersatz für confirm) ---
+const ConfirmationModal = ({ isOpen, message, onConfirm, onCancel, lightsOn }) => {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xl animate-fade-in">
+      <div
+        className={`rounded-3xl shadow-2xl max-w-sm w-full p-8 border ${
+          lightsOn
+            ? 'bg-white border-zinc-200 text-zinc-900'
+            : 'bg-zinc-950 border-white/10 text-white'
+        }`}
+      >
+        <div className="flex flex-col items-center text-center">
+          <div className="w-14 h-14 bg-red-600/15 text-red-500 rounded-full flex items-center justify-center mb-5 border border-red-500/20">
+            <Trash2 size={22} />
+          </div>
+          <h3 className="text-xl font-bold mb-2 tracking-tight">Löschen bestätigen</h3>
+          <p className={`mb-7 text-sm leading-relaxed ${lightsOn ? 'text-zinc-500' : 'text-zinc-400'}`}>
+            {message}
+          </p>
+          <div className="flex gap-3 w-full">
+            <button
+              onClick={onCancel}
+              className={`flex-1 px-4 py-3 rounded-xl font-medium text-sm transition-colors border ${
+                lightsOn
+                  ? 'bg-zinc-100 border-zinc-200 text-zinc-800 hover:bg-zinc-200'
+                  : 'bg-white/5 border-white/10 text-white hover:bg-white/10'
+              }`}
+            >
+              Abbrechen
+            </button>
+            <button
+              onClick={onConfirm}
+              className="flex-1 px-4 py-3 bg-red-600 text-white font-semibold hover:bg-red-500 rounded-xl transition-all text-sm"
+            >
+              Löschen
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// --- LOGIN MODAL ---
+const LoginModal = ({ isOpen, onLogin, onCancel, lightsOn }) => {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (password === ADMIN_PASSWORD) {
+      onLogin();
+      setPassword('');
+      setError(false);
+    } else {
+      setError(true);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xl animate-fade-in">
+      <div
+        className={`rounded-3xl shadow-2xl max-w-sm w-full p-8 border ${
+          lightsOn
+            ? 'bg-white border-zinc-200 text-zinc-900'
+            : 'bg-zinc-950 border-white/10 text-white'
+        }`}
+      >
+        <div className="flex flex-col items-center text-center">
+          <div
+            className={`w-14 h-14 rounded-full flex items-center justify-center mb-5 border ${
+              lightsOn ? 'bg-zinc-100 border-zinc-200 text-zinc-900' : 'bg-white/5 border-white/10 text-white'
+            }`}
+          >
+            <Lock size={22} />
+          </div>
+          <h3 className="text-xl font-bold mb-2 tracking-tight">Admin Bereich</h3>
+          <p className={`mb-6 text-sm ${lightsOn ? 'text-zinc-500' : 'text-zinc-400'}`}>
+            Passwort eingeben, um Projekte zu bearbeiten oder hinzuzufügen.
+          </p>
+
+          <form onSubmit={handleSubmit} className="w-full space-y-4">
+            <input
+              type="password"
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError(false);
+              }}
+              className={`w-full p-3.5 rounded-xl border outline-none text-center transition-colors ${
+                error
+                  ? 'border-red-500 bg-red-500/10'
+                  : lightsOn
+                  ? 'border-zinc-300 bg-zinc-50 text-zinc-900 focus:border-zinc-900'
+                  : 'border-white/15 bg-black/60 text-white focus:border-green-500'
+              }`}
+              placeholder="Passwort"
+            />
+            {error && <p className="text-red-500 text-xs font-medium">Falsches Passwort</p>}
+
+            <div className="flex gap-3 w-full pt-2">
+              <button
+                type="button"
+                onClick={onCancel}
+                className={`flex-1 px-4 py-3 rounded-xl font-medium text-sm border transition-colors ${
+                  lightsOn
+                    ? 'bg-zinc-100 border-zinc-200 text-zinc-700 hover:bg-zinc-200'
+                    : 'bg-white/5 border-white/10 text-white hover:bg-white/10'
+                }`}
+              >
+                Abbrechen
+              </button>
+              <button
+                type="submit"
+                className={`flex-1 px-4 py-3 rounded-xl font-bold text-sm transition-all ${
+                  lightsOn
+                    ? 'bg-zinc-900 text-white hover:bg-zinc-800'
+                    : 'bg-white text-black hover:bg-zinc-200'
+                }`}
+              >
+                Anmelden
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// --- PROJEKT DETAIL & EDITOR ANSICHT ---
+const ProjectDetailView = ({
+  project,
+  onBack,
+  onSave,
+  onDelete,
+  isAuthenticated,
+  lightsOn,
+  showToast
+}) => {
+  const [isEditing, setIsEditing] = useState(
+    isAuthenticated && !project.isStatic && (!project.content || project.content.length === 0) && project.title === "Neues Projekt"
+  );
+  const [title, setTitle] = useState(project.title);
+  const [category, setCategory] = useState(project.category || "HKB A");
+  const [role, setRole] = useState(project.role || "Projektarbeit");
+  const [year, setYear] = useState(project.year || "2026");
+  const [description, setDescription] = useState(project.description || "");
+  const [coverImage, setCoverImage] = useState(project.coverImage || "");
+  const [liveUrl, setLiveUrl] = useState(project.liveUrl || "");
+  const [blocks, setBlocks] = useState(project.content || []);
+  const [aiLoadingBlock, setAiLoadingBlock] = useState(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    setTitle(project.title);
+    setCategory(project.category || "HKB A");
+    setRole(project.role || "Projektarbeit");
+    setYear(project.year || "2026");
+    setDescription(project.description || "");
+    setCoverImage(project.coverImage || "");
+    setLiveUrl(project.liveUrl || "");
+    setBlocks(project.content || []);
+  }, [project]);
+
+  const addBlock = (type) => setBlocks([...blocks, { id: Date.now(), type, value: '' }]);
+  const updateBlock = (id, value) => setBlocks(blocks.map((b) => (b.id === id ? { ...b, value } : b)));
+  const deleteBlock = (id) => setBlocks(blocks.filter((b) => b.id !== id));
+
+  const readFileAsDataURL = (file, allowedTypes, callback) => {
+    if (!file) return;
+    const isValid = allowedTypes.some((type) => file.type.startsWith(type) || file.type === type);
+    if (!isValid) {
+      showToast('Dieses Dateiformat wird hier nicht unterstützt.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => callback(reader.result);
+    reader.readAsDataURL(file);
+  };
+
+  const handleSave = () => {
+    onSave(project.id, {
+      title: title.trim() || "Unbenanntes Projekt",
+      category,
+      role,
+      year,
+      description,
+      coverImage,
+      liveUrl,
+      content: blocks
+    });
+    setIsEditing(false);
+    showToast('Projekt erfolgreich gespeichert.');
+  };
+
+  const handleAITextAction = async (blockId, currentText, action) => {
+    if (!currentText || currentText.trim() === '') return;
+    setAiLoadingBlock(blockId);
+
+    let prompt = "";
+    if (action === 'improve') {
+      prompt = `Bitte verbessere den folgenden Text hinsichtlich Grammatik, Rechtschreibung und Ausdruck (mit ss statt ß). Ändere den inhaltlichen Sinn nicht:\n\n"${currentText}"`;
+    } else if (action === 'professional') {
+      prompt = `Bitte schreibe diesen Text professioneller und eleganter um (Schweizer Rechtschreibung mit ss statt ß):\n\n"${currentText}"`;
+    } else if (action === 'continue') {
+      prompt = `Schreibe den folgenden Text logisch und fliessend weiter (ca. 2-3 Sätze, mit ss statt ß):\n\n"${currentText}"`;
+    }
+
+    const result = await callGeminiAPI(prompt);
+    if (result) {
+      if (action === 'continue') {
+        updateBlock(blockId, `${currentText} ${result}`);
+      } else {
+        updateBlock(blockId, result);
+      }
+      showToast('Text mit KI aktualisiert.');
+    } else {
+      showToast('KI-Anfrage konnte nicht ausgeführt werden.', 'error');
+    }
+    setAiLoadingBlock(null);
+  };
+
+  const renderMediaContent = (value, editMode) => {
+    if (!value) {
+      return (
+        <div
+          className={`h-60 w-full flex flex-col items-center justify-center rounded-2xl border-2 border-dashed transition-all ${
+            lightsOn
+              ? 'bg-zinc-100 border-zinc-300 text-zinc-500 hover:border-zinc-500'
+              : 'bg-white/[0.02] border-white/15 text-zinc-400 hover:border-green-500/50'
+          }`}
+        >
+          <div className="flex gap-4 mb-3 opacity-60">
+            <ImageIcon size={22} />
+            <Film size={22} />
+            <FileText size={22} />
+          </div>
+          <span className="text-xs font-mono uppercase tracking-widest">
+            Bild, Video oder PDF hier ablegen (Drag & Drop / Ctrl+V)
+          </span>
+        </div>
+      );
+    }
+    if (value.startsWith('data:video')) {
+      return (
+        <div className="w-full bg-black rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+          <video controls src={value} className="w-full max-h-[650px]" />
+        </div>
+      );
+    }
+    if (value.startsWith('data:application/pdf')) {
+      return (
+        <div className="w-full h-[750px] bg-white rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+          <iframe src={value} className="w-full h-full" title="PDF Vorschau" />
+        </div>
+      );
+    }
+    return (
+      <img
+        src={value}
+        alt="Projektmedium"
+        className="w-full h-auto object-cover rounded-2xl border border-white/10 shadow-2xl"
+      />
+    );
+  };
+
+  const bgBase = lightsOn ? 'bg-[#f4f4f0] text-zinc-900' : 'bg-[#08080a] text-white';
+  const borderSubtle = lightsOn ? 'border-zinc-200' : 'border-white/10';
+  const mutedText = lightsOn ? 'text-zinc-500' : 'text-zinc-400';
+
+  return (
+    <div className={`min-h-screen transition-colors duration-500 pb-36 ${bgBase}`}>
+      {/* Sticky Top Bar */}
+      <nav
+        className={`sticky top-0 z-50 border-b backdrop-blur-2xl px-6 py-4 ${
+          lightsOn ? 'bg-[#f4f4f0]/85 border-zinc-200' : 'bg-[#08080a]/80 border-white/10'
+        }`}
+      >
+        <div className="max-w-6xl mx-auto flex justify-between items-center">
+          <button
+            onClick={onBack}
+            className={`flex items-center gap-2 text-xs font-mono uppercase tracking-widest transition-colors ${
+              lightsOn ? 'text-zinc-600 hover:text-black' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <ChevronLeft size={16} /> Zurück zu allen Projekten
+          </button>
+
+          {isAuthenticated && (
+            <div className="flex items-center gap-2.5">
+              {!project.isStatic && (
+                <button
+                  onClick={() => onDelete(project.id)}
+                  className="p-2.5 rounded-xl border border-red-500/20 text-red-500 hover:bg-red-500/10 transition-all"
+                  title="Projekt löschen"
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+              {isEditing ? (
+                <button
+                  onClick={handleSave}
+                  className="bg-green-700 hover:bg-green-600 text-white px-5 py-2.5 rounded-xl text-xs font-mono uppercase tracking-widest font-bold flex items-center gap-2 shadow-lg transition-all"
+                >
+                  <Save size={15} /> Speichern
+                </button>
+              ) : (
+                <button
+                  onClick={() => setIsEditing(true)}
+                  className={`px-5 py-2.5 rounded-xl text-xs font-mono uppercase tracking-widest font-bold flex items-center gap-2 border transition-all ${
+                    lightsOn
+                      ? 'bg-zinc-900 text-white border-zinc-900 hover:bg-zinc-800'
+                      : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                  }`}
+                >
+                  <Edit3 size={15} /> Bearbeiten
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {/* Main Content */}
+      <div className="max-w-5xl mx-auto px-6 pt-12 md:pt-16">
+        {/* Header Metadata */}
+        {isEditing ? (
+          <div
+            className={`p-6 md:p-10 rounded-3xl border mb-12 space-y-6 ${
+              lightsOn ? 'bg-white border-zinc-200' : 'bg-white/[0.03] border-white/10'
+            }`}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className={`block text-[11px] font-mono uppercase tracking-widest mb-2 ${mutedText}`}>
+                  Modul / Fach
+                </label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className={`w-full p-3 rounded-xl border text-sm outline-none ${
+                    lightsOn
+                      ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                      : 'bg-black/60 border-white/15 text-white'
+                  }`}
+                >
+                  {CATEGORIES.filter((c) => c !== 'Alle').map((cat) => (
+                    <option key={cat} value={cat} className="bg-zinc-900 text-white">
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[11px] font-mono uppercase tracking-widest mb-2 ${mutedText}`}>
+                  Rolle / Bereich
+                </label>
+                <input
+                  type="text"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  placeholder="z.B. Fotografie & Web"
+                  className={`w-full p-3 rounded-xl border text-sm outline-none ${
+                    lightsOn
+                      ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                      : 'bg-black/60 border-white/15 text-white'
+                  }`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-mono uppercase tracking-widest mb-2 ${mutedText}`}>
+                  Jahr
+                </label>
+                <input
+                  type="text"
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  placeholder="2026"
+                  className={`w-full p-3 rounded-xl border text-sm outline-none ${
+                    lightsOn
+                      ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                      : 'bg-black/60 border-white/15 text-white'
+                  }`}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={`block text-[11px] font-mono uppercase tracking-widest mb-2 ${mutedText}`}>
+                Projekttitel
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className={`w-full text-3xl md:text-4xl font-bold p-3 rounded-xl border outline-none ${
+                  lightsOn
+                    ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                    : 'bg-black/60 border-white/15 text-white'
+                }`}
+                placeholder="Titel des Projekts"
+              />
+            </div>
+
+            <div>
+              <label className={`block text-[11px] font-mono uppercase tracking-widest mb-2 ${mutedText}`}>
+                Kurzbeschreibung
+              </label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                className={`w-full p-3.5 rounded-xl border text-base outline-none resize-y ${
+                  lightsOn
+                    ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                    : 'bg-black/60 border-white/15 text-white'
+                }`}
+                placeholder="Worum geht es in diesem Projekt?"
+              />
+            </div>
+
+            <div>
+              <label className={`block text-[11px] font-mono uppercase tracking-widest mb-2 ${mutedText}`}>
+                Live-Webseite URL (Optional)
+              </label>
+              <input
+                type="text"
+                value={liveUrl}
+                onChange={(e) => setLiveUrl(e.target.value)}
+                placeholder="https://... oder http://127.0.0.1:..."
+                className={`w-full p-3 rounded-xl border text-sm font-mono outline-none ${
+                  lightsOn
+                    ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                    : 'bg-black/60 border-white/15 text-white'
+                }`}
+              />
+            </div>
+
+            {/* Cover Image Editor */}
+            <div
+              onPaste={(e) => {
+                const items = e.clipboardData.items;
+                for (let i = 0; i < items.length; i++) {
+                  if (items[i].type.startsWith('image/')) {
+                    readFileAsDataURL(items[i].getAsFile(), ['image/'], setCoverImage);
+                    e.preventDefault();
+                  }
+                }
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files[0]) {
+                  readFileAsDataURL(e.dataTransfer.files[0], ['image/'], setCoverImage);
+                }
+              }}
+              className={`p-5 rounded-2xl border-2 border-dashed ${
+                lightsOn ? 'border-zinc-300 bg-zinc-50' : 'border-white/15 bg-black/40'
+              }`}
+            >
+              <label className={`block text-[11px] font-mono uppercase tracking-widest mb-3 ${mutedText}`}>
+                Titelbild (auf der Startseite sichtbar — Drag & Drop, Ctrl+V, Upload oder URL)
+              </label>
+              {coverImage && (
+                <div className="mb-4 aspect-[16/9] max-h-64 w-full overflow-hidden rounded-xl border border-white/10">
+                  <img src={coverImage} alt="Titelbild Vorschau" className="w-full h-full object-cover" />
+                </div>
+              )}
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  value={coverImage.startsWith('data:') ? '' : coverImage}
+                  onChange={(e) => setCoverImage(e.target.value)}
+                  placeholder={coverImage.startsWith('data:') ? "Hochgeladenes Titelbild aktiv" : "Bild-URL einfügen (https://...)"}
+                  className={`flex-1 p-2.5 rounded-xl border text-sm outline-none ${
+                    lightsOn
+                      ? 'bg-white border-zinc-300 text-zinc-900'
+                      : 'bg-black/60 border-white/15 text-white'
+                  }`}
+                />
+                <label className="cursor-pointer bg-green-700 hover:bg-green-600 text-white px-5 py-2.5 rounded-xl text-xs font-mono uppercase tracking-wider font-bold flex items-center justify-center gap-2 transition-colors">
+                  <UploadCloud size={16} /> Titelbild wählen
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => readFileAsDataURL(e.target.files[0], ['image/'], setCoverImage)}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <header className="mb-14">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono uppercase tracking-widest mb-6">
+              <span className="px-3 py-1 rounded-full bg-green-700/20 text-green-500 border border-green-600/30 font-bold">
+                {category}
+              </span>
+              <span className={mutedText}>{role}</span>
+              <span className={mutedText}>·</span>
+              <span className={mutedText}>{year}</span>
+            </div>
+
+            <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight leading-[1.02] mb-6">
+              {title}
+            </h1>
+
+            <p className={`text-lg sm:text-xl max-w-3xl leading-relaxed mb-10 ${mutedText}`}>
+              {description}
+            </p>
+
+            {/* Cover Image Hero */}
+            {coverImage && (
+              <div className={`aspect-[16/10] w-full rounded-[2rem] overflow-hidden border shadow-2xl mb-10 ${borderSubtle}`}>
+                <img src={coverImage} alt={title} className="w-full h-full object-cover" />
+              </div>
+            )}
+
+            {/* Live Link Callout (z.B. für Auf der Zielgeraden) */}
+            {liveUrl && (
+              <a
+                href={liveUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`group flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 md:p-8 rounded-3xl border transition-all ${
+                  lightsOn
+                    ? 'bg-white border-zinc-200 hover:border-zinc-900 shadow-sm'
+                    : 'bg-white/[0.03] border-white/10 hover:border-green-500/50 hover:bg-white/[0.06]'
+                }`}
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-green-700/20 text-green-500 flex items-center justify-center shrink-0">
+                    <Monitor size={22} />
+                  </div>
+                  <div className="overflow-hidden">
+                    <div className="font-bold text-lg">Interaktive Webseite öffnen</div>
+                    <div className={`text-xs font-mono truncate max-w-xs sm:max-w-md ${mutedText}`}>
+                      {liveUrl}
+                    </div>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest font-bold text-green-500">
+                  Live ansehen <ArrowUpRight size={18} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                </span>
+              </a>
+            )}
+          </header>
+        )}
+
+        {/* Content Blocks */}
+        <div className="space-y-12">
+          {blocks.map((block) => (
+            <div
+              key={block.id}
+              className={`relative group rounded-3xl transition-all ${
+                isEditing
+                  ? lightsOn
+                    ? 'p-6 bg-white border border-zinc-200'
+                    : 'p-6 bg-white/[0.02] border border-white/10'
+                  : ''
+              }`}
+            >
+              {isEditing && (
+                <button
+                  onClick={() => deleteBlock(block.id)}
+                  className="absolute -right-3 -top-3 p-2 bg-red-600 text-white rounded-full shadow-lg hover:bg-red-500 transition-all z-20"
+                  title="Element entfernen"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+
+              {block.type === 'heading' &&
+                (isEditing ? (
+                  <input
+                    type="text"
+                    value={block.value}
+                    onChange={(e) => updateBlock(block.id, e.target.value)}
+                    placeholder="Überschrift eingeben..."
+                    className={`w-full text-2xl sm:text-3xl font-bold bg-transparent border-b pb-2 outline-none ${
+                      lightsOn
+                        ? 'border-zinc-300 text-zinc-900 focus:border-zinc-900'
+                        : 'border-white/15 text-white focus:border-green-500'
+                    }`}
+                  />
+                ) : (
+                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight pt-4 flex items-center gap-3">
+                    <span className="w-6 h-[2px] bg-green-600 inline-block" />
+                    {block.value}
+                  </h2>
+                ))}
+
+              {block.type === 'text' &&
+                (isEditing ? (
+                  <div className="space-y-3">
+                    <textarea
+                      value={block.value}
+                      onChange={(e) => updateBlock(block.id, e.target.value)}
+                      placeholder="Textinhalt schreiben..."
+                      className={`w-full min-h-[140px] bg-transparent border-l-2 pl-4 outline-none resize-y text-base sm:text-lg leading-relaxed ${
+                        lightsOn
+                          ? 'border-zinc-300 text-zinc-800 focus:border-zinc-900'
+                          : 'border-white/15 text-zinc-200 focus:border-green-500'
+                      }`}
+                    />
+                    <div className={`flex flex-wrap items-center gap-2 pt-3 border-t ${borderSubtle}`}>
+                      <span className={`text-[11px] font-mono uppercase tracking-widest flex items-center gap-1 mr-2 ${mutedText}`}>
+                        <Sparkles size={12} className="text-green-500" /> KI Assistent
+                      </span>
+                      <button
+                        disabled={aiLoadingBlock === block.id || !block.value.trim()}
+                        onClick={() => handleAITextAction(block.id, block.value, 'improve')}
+                        className="text-xs font-medium bg-green-700/15 text-green-500 hover:bg-green-700/25 border border-green-600/20 px-3 py-1.5 rounded-lg flex items-center gap-1.5 disabled:opacity-40 transition-colors"
+                      >
+                        {aiLoadingBlock === block.id ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                        Korrigieren
+                      </button>
+                      <button
+                        disabled={aiLoadingBlock === block.id || !block.value.trim()}
+                        onClick={() => handleAITextAction(block.id, block.value, 'professional')}
+                        className={`text-xs font-medium px-3 py-1.5 rounded-lg border flex items-center gap-1.5 disabled:opacity-40 transition-colors ${
+                          lightsOn
+                            ? 'bg-zinc-100 border-zinc-200 text-zinc-800 hover:bg-zinc-200'
+                            : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {aiLoadingBlock === block.id ? <Loader2 size={13} className="animate-spin" /> : <Layers size={13} />}
+                        Professioneller
+                      </button>
+                      <button
+                        disabled={aiLoadingBlock === block.id || !block.value.trim()}
+                        onClick={() => handleAITextAction(block.id, block.value, 'continue')}
+                        className={`text-xs font-medium px-3 py-1.5 rounded-lg border flex items-center gap-1.5 disabled:opacity-40 transition-colors ${
+                          lightsOn
+                            ? 'bg-zinc-100 border-zinc-200 text-zinc-800 hover:bg-zinc-200'
+                            : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {aiLoadingBlock === block.id ? <Loader2 size={13} className="animate-spin" /> : <ArrowRight size={13} />}
+                        Weiter schreiben
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className={`text-lg leading-relaxed whitespace-pre-wrap ${lightsOn ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                    {block.value}
+                  </p>
+                ))}
+
+              {block.type === 'media' && (
+                <div
+                  onPaste={(e) => {
+                    if (!isEditing) return;
+                    const items = e.clipboardData.items;
+                    for (let i = 0; i < items.length; i++) {
+                      if (items[i].type.match(/image|video|pdf/)) {
+                        readFileAsDataURL(
+                          items[i].getAsFile(),
+                          ['image/', 'video/', 'application/pdf'],
+                          (res) => updateBlock(block.id, res)
+                        );
+                        e.preventDefault();
+                      }
+                    }
+                  }}
+                  onDragOver={(e) => isEditing && e.preventDefault()}
+                  onDrop={(e) => {
+                    if (!isEditing) return;
+                    e.preventDefault();
+                    if (e.dataTransfer.files[0]) {
+                      readFileAsDataURL(
+                        e.dataTransfer.files[0],
+                        ['image/', 'video/', 'application/pdf'],
+                        (res) => updateBlock(block.id, res)
+                      );
+                    }
+                  }}
+                >
+                  {isEditing ? (
+                    <div className="space-y-4">
+                      {renderMediaContent(block.value, true)}
+                      <div className="flex flex-col sm:flex-row gap-3">
+                        <input
+                          type="text"
+                          value={block.value.startsWith('data:') ? '' : block.value}
+                          onChange={(e) => updateBlock(block.id, e.target.value)}
+                          placeholder={block.value.startsWith('data:') ? "Datei geladen" : "Oder Bild-URL einfügen (https://...)"}
+                          className={`flex-1 p-2.5 rounded-xl border text-sm outline-none ${
+                            lightsOn
+                              ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
+                              : 'bg-black/60 border-white/15 text-white'
+                          }`}
+                        />
+                        <label className="cursor-pointer bg-green-700 hover:bg-green-600 text-white px-5 py-2.5 rounded-xl text-xs font-mono uppercase tracking-wider font-bold flex items-center justify-center gap-2 transition-colors">
+                          <UploadCloud size={16} /> Datei wählen
+                          <input
+                            type="file"
+                            accept="image/*,video/*,application/pdf"
+                            className="hidden"
+                            onChange={(e) =>
+                              readFileAsDataURL(
+                                e.target.files[0],
+                                ['image/', 'video/', 'application/pdf'],
+                                (res) => updateBlock(block.id, res)
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ) : (
+                    renderMediaContent(block.value, false)
+                  )}
+                </div>
+              )}
+
+              {block.type === 'link' &&
+                (isEditing ? (
+                  <div
+                    className={`flex items-center gap-3 p-4 rounded-2xl border ${
+                      lightsOn ? 'bg-zinc-50 border-zinc-300' : 'bg-black/50 border-white/15'
+                    }`}
+                  >
+                    <Globe size={18} className={mutedText} />
+                    <input
+                      type="text"
+                      value={block.value}
+                      onChange={(e) => updateBlock(block.id, e.target.value)}
+                      placeholder="https://..."
+                      className="w-full bg-transparent outline-none text-sm font-mono"
+                    />
+                  </div>
+                ) : (
+                  block.value && (
+                    <a
+                      href={block.value}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`group flex items-center justify-between p-6 rounded-3xl border transition-all ${
+                        lightsOn
+                          ? 'bg-white border-zinc-200 hover:border-zinc-900'
+                          : 'bg-white/[0.03] border-white/10 hover:border-green-500/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-4 overflow-hidden">
+                        <div className="w-11 h-11 rounded-full bg-green-700/15 text-green-500 flex items-center justify-center shrink-0">
+                          <Globe size={19} />
+                        </div>
+                        <div className="overflow-hidden">
+                          <div className="font-bold">Webseite besuchen</div>
+                          <div className={`text-xs font-mono truncate ${mutedText}`}>{block.value}</div>
+                        </div>
+                      </div>
+                      <ExternalLink size={18} className={mutedText} />
+                    </a>
+                  )
+                ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Floating Add-Block Toolbar (Edit Mode) */}
+      {isEditing && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-zinc-950/90 text-white backdrop-blur-2xl border border-white/15 rounded-full px-4 py-2 flex items-center gap-1.5 shadow-2xl">
+          <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 px-3 hidden sm:inline">
+            Hinzufügen
+          </span>
+          <button
+            onClick={() => addBlock('heading')}
+            className="p-2.5 hover:bg-white/10 hover:text-green-400 rounded-full transition-colors"
+            title="Überschrift"
+          >
+            <Type size={18} />
+          </button>
+          <button
+            onClick={() => addBlock('text')}
+            className="p-2.5 hover:bg-white/10 hover:text-green-400 rounded-full transition-colors"
+            title="Text"
+          >
+            <PenTool size={18} />
+          </button>
+          <button
+            onClick={() => addBlock('media')}
+            className="p-2.5 hover:bg-white/10 hover:text-green-400 rounded-full transition-colors"
+            title="Medien (Bild/Video/PDF)"
+          >
+            <ImageIcon size={18} />
+          </button>
+          <button
+            onClick={() => addBlock('link')}
+            className="p-2.5 hover:bg-white/10 hover:text-green-400 rounded-full transition-colors"
+            title="Webseiten-Link"
+          >
+            <Globe size={18} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// --- HAUPT-ANWENDUNG (FIXIERTE SCROLL-GALERIE IN DER MITTE WIE EUGENETKV.COM) ---
+const App = () => {
+  // Projekte aus localStorage laden (Fallback auf INITIAL_PROJECTS)
+  const [projects, setProjects] = useState(() => {
+    try {
+      const saved = localStorage.getItem('livio_portfolio_projects_v3');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      // Ignorieren, falls localStorage blockiert ist
+    }
+    return INITIAL_PROJECTS;
+  });
+
+  const [selectedCategory, setSelectedCategory] = useState("Alle");
+  const [activeProjectId, setActiveProjectId] = useState(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [scrollPos, setScrollPos] = useState(0); // Fliessende Position für die mittige Galerie
+  const [lightsOn, setLightsOn] = useState(false); // Dark Mode als Standard
+  const [indexDrawerOpen, setIndexDrawerOpen] = useState(false);
+
+  // Live-Uhr (Zürich / CET)
+  const [clock, setClock] = useState("");
+
+  // Auth & Modals
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [confirmModal, setConfirmModal] = useState({ isOpen: false, message: '', onConfirm: null });
+  const [toast, setToast] = useState(null);
+
+  // Refs für weiche Scroll- und Drag-Physik
+  const targetPosRef = useRef(0);
+  const currentPosRef = useRef(0);
+  const snapTimeoutRef = useRef(null);
+  const isDraggingRef = useRef(false);
+  const dragStartYRef = useRef(0);
+  const dragStartPosRef = useRef(0);
+  const dragMovedRef = useRef(false);
+
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  // Projekte speichern
+  useEffect(() => {
+    try {
+      localStorage.setItem('livio_portfolio_projects_v3', JSON.stringify(projects));
+    } catch (e) {
+      // Falls sehr grosse Base64-Dateien das Speicherlimit sprengen
+    }
+  }, [projects]);
+
+  // Live-Uhrzeit aktualisieren
+  useEffect(() => {
+    const updateClock = () => {
+      try {
+        const now = new Date();
+        const formatted = now.toLocaleTimeString('de-CH', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          timeZone: 'Europe/Zurich'
+        });
+        setClock(`${formatted} CET`);
+      } catch {
+        setClock(new Date().toLocaleTimeString());
+      }
+    };
+    updateClock();
+    const interval = setInterval(updateClock, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const filteredProjects =
+    selectedCategory === "Alle"
+      ? projects
+      : projects.filter((p) => p.category === selectedCategory);
+
+  const projectCount = filteredProjects.length;
+
+  // Position zurücksetzen, wenn die Kategorie gewechselt wird
+  useEffect(() => {
+    targetPosRef.current = 0;
+    currentPosRef.current = 0;
+    setScrollPos(0);
+    setActiveIndex(0);
+  }, [selectedCategory]);
+
+  // Animations-Loop für weiches, endloses 3D-Rad
+  useEffect(() => {
+    if (activeProjectId !== null) return;
+    let rafId;
+
+    const tick = () => {
+      const diff = targetPosRef.current - currentPosRef.current;
+      if (Math.abs(diff) > 0.0005) {
+        currentPosRef.current += diff * 0.11;
+        setScrollPos(currentPosRef.current);
+        const nearest = projectCount > 0 ? mod(Math.round(currentPosRef.current), projectCount) : 0;
+        setActiveIndex((prev) => (prev !== nearest ? nearest : prev));
+      } else if (currentPosRef.current !== targetPosRef.current) {
+        currentPosRef.current = targetPosRef.current;
+        setScrollPos(currentPosRef.current);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeProjectId, projectCount]);
+
+  // Mausrad-Steuerung (Unendliches Rad ohne Anschlag)
+  useEffect(() => {
+    if (activeProjectId !== null || showLoginModal || confirmModal.isOpen || indexDrawerOpen) return;
+
+    const handleWheel = (e) => {
+      e.preventDefault();
+      if (projectCount <= 1) return;
+
+      const clampedDelta = Math.max(-140, Math.min(140, e.deltaY));
+      targetPosRef.current += clampedDelta * 0.0032;
+
+      // Nach kurzem Stillstand sauber auf das nächste Projekt einrasten
+      if (snapTimeoutRef.current) clearTimeout(snapTimeoutRef.current);
+      snapTimeoutRef.current = setTimeout(() => {
+        targetPosRef.current = Math.round(targetPosRef.current);
+      }, 150);
+    };
+
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      window.removeEventListener('wheel', handleWheel);
+      if (snapTimeoutRef.current) clearTimeout(snapTimeoutRef.current);
+    };
+  }, [activeProjectId, showLoginModal, confirmModal.isOpen, indexDrawerOpen, projectCount]);
+
+  // Einen Schritt vor oder zurück auf dem endlosen Rad
+  const stepProject = (delta) => {
+    if (projectCount <= 1) return;
+    if (snapTimeoutRef.current) clearTimeout(snapTimeoutRef.current);
+    targetPosRef.current = Math.round(targetPosRef.current) + delta;
+    setActiveIndex(mod(Math.round(targetPosRef.current), projectCount));
+  };
+
+  // Tastatur-Navigation (Pfeil hoch/runter dreht das Rad endlos weiter)
+  useEffect(() => {
+    if (activeProjectId !== null || showLoginModal || confirmModal.isOpen) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        stepProject(1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        stepProject(-1);
+      } else if (e.key === 'Escape' && indexDrawerOpen) {
+        setIndexDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [projectCount, activeProjectId, showLoginModal, confirmModal.isOpen, indexDrawerOpen]);
+
+  // Kürzesten Weg auf dem Rad zu einem bestimmten Projekt drehen
+  const scrollToProject = (index) => {
+    if (projectCount === 0) return;
+    const safeIdx = mod(index, projectCount);
+    if (snapTimeoutRef.current) clearTimeout(snapTimeoutRef.current);
+
+    const currentMod = mod(targetPosRef.current, projectCount);
+    let delta = safeIdx - currentMod;
+    if (delta > projectCount / 2) delta -= projectCount;
+    if (delta < -projectCount / 2) delta += projectCount;
+
+    targetPosRef.current = Math.round(targetPosRef.current + delta);
+    setActiveIndex(safeIdx);
+    setIndexDrawerOpen(false);
+  };
+
+  // Drag- / Touch-Steuerung direkt auf der Galerie-Bühne (unendlich)
+  const handlePointerDown = (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    isDraggingRef.current = true;
+    dragStartYRef.current = e.clientY;
+    dragStartPosRef.current = targetPosRef.current;
+    dragMovedRef.current = false;
+    if (snapTimeoutRef.current) clearTimeout(snapTimeoutRef.current);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!isDraggingRef.current || projectCount <= 1) return;
+    const dy = dragStartYRef.current - e.clientY;
+    if (Math.abs(dy) > 6) {
+      dragMovedRef.current = true;
+    }
+    targetPosRef.current = dragStartPosRef.current + dy / 260;
+  };
+
+  const handlePointerUp = () => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    targetPosRef.current = Math.round(targetPosRef.current);
+  };
+
+  // Auth & Projekt-Aktionen
+  const handleAuthRequest = (action = null) => {
+    if (isAuthenticated) {
+      if (action === 'create') createNewProject();
+    } else {
+      setPendingAction(action);
+      setShowLoginModal(true);
+    }
+  };
+
+  const handleLoginSuccess = () => {
+    setIsAuthenticated(true);
+    setShowLoginModal(false);
+    showToast('Admin-Modus aktiviert.');
+    if (pendingAction === 'create') {
+      createNewProject();
+    }
+    setPendingAction(null);
+  };
+
+  const createNewProject = () => {
+    const newId = `proj_${Date.now()}`;
+    const newProject = {
+      id: newId,
+      title: "Neues Projekt",
+      category: selectedCategory === "Alle" ? "HKB A" : selectedCategory,
+      role: "Projektarbeit",
+      year: String(new Date().getFullYear()),
+      description: "Kurze Beschreibung des Projekts hier eingeben...",
+      coverImage: "https://images.unsplash.com/photo-1618005198919-d3d4b5a92ead?q=80&w=1800&auto=format&fit=crop",
+      liveUrl: "",
+      isStatic: false,
+      content: []
+    };
+    setProjects((prev) => [newProject, ...prev]);
+    targetPosRef.current = 0;
+    currentPosRef.current = 0;
+    setScrollPos(0);
+    setActiveIndex(0);
+    setActiveProjectId(newId);
+  };
+
+  const handleSaveProject = (projectId, updatedFields) => {
+    setProjects((prev) =>
+      prev.map((p) => (p.id === projectId ? { ...p, ...updatedFields } : p))
+    );
+  };
+
+  const handleDeleteRequest = (projectId) => {
+    setConfirmModal({
+      isOpen: true,
+      message: "Dieses Projekt wird endgültig aus deinem Portfolio entfernt.",
+      onConfirm: () => {
+        setProjects((prev) => prev.filter((p) => p.id !== projectId));
+        if (activeProjectId === projectId) {
+          setActiveProjectId(null);
+        }
+        setConfirmModal({ isOpen: false, message: '', onConfirm: null });
+        showToast('Projekt gelöscht.');
+      }
+    });
+  };
+
+  const activeProjectObject = projects.find((p) => p.id === activeProjectId);
+  const currentProject = filteredProjects[activeIndex] || filteredProjects[0];
+
+  // Wenn ein Projekt geöffnet ist -> Detail- / Editor-Ansicht zeigen
+  if (activeProjectObject) {
+    return (
+      <>
+        <Toast toast={toast} onClose={() => setToast(null)} />
+        <ConfirmationModal
+          isOpen={confirmModal.isOpen}
+          message={confirmModal.message}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={() => setConfirmModal({ isOpen: false, message: '', onConfirm: null })}
+          lightsOn={lightsOn}
+        />
+        <LoginModal
+          isOpen={showLoginModal}
+          onLogin={handleLoginSuccess}
+          onCancel={() => {
+            setShowLoginModal(false);
+            setPendingAction(null);
+          }}
+          lightsOn={lightsOn}
+        />
+        <ProjectDetailView
+          project={activeProjectObject}
+          onBack={() => setActiveProjectId(null)}
+          onSave={handleSaveProject}
+          onDelete={handleDeleteRequest}
+          isAuthenticated={isAuthenticated}
+          lightsOn={lightsOn}
+          showToast={showToast}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div
+      className={`h-screen w-screen overflow-hidden font-sans transition-colors duration-500 selection:bg-green-700 selection:text-white relative select-none ${
+        lightsOn ? 'bg-[#f4f4f0] text-zinc-950' : 'bg-[#08080a] text-white'
+      }`}
+    >
+      {/* Inline Keyframes für den subtilen Hintergrund-Ticker */}
+      <style>{`
+        @keyframes marquee {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
+        }
+        .animate-marquee {
+          display: flex;
+          width: max-content;
+          animation: marquee 42s linear infinite;
+        }
+      `}</style>
+
+      {/* STATISCHER HINTERGRUND (Verändert sich beim Scrollen nicht) */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        {!lightsOn && (
+          <>
+            <div className="absolute -top-[18%] -left-[10%] w-[48vw] h-[48vw] rounded-full bg-green-900/15 blur-[130px]" />
+            <div className="absolute -bottom-[18%] -right-[10%] w-[45vw] h-[45vw] rounded-full bg-red-900/15 blur-[130px]" />
+          </>
+        )}
+
+        {/* Subtiler Marquee-Schriftzug statisch hinter der mittigen Galerie */}
+        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden opacity-[0.045]">
+          <div className="animate-marquee flex items-center gap-12 text-[14vw] sm:text-[10vw] font-black uppercase tracking-tighter leading-none">
+            {[...projects, ...projects].map((p, i) => (
+              <span key={`${p.id}_bg_${i}`} className="flex items-center gap-12 whitespace-nowrap">
+                <span>{p.title}</span>
+                <span className="text-green-600">/</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Modals & Toast */}
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      <ConfirmationModal
+        isOpen={confirmModal.isOpen}
+        message={confirmModal.message}
+        onConfirm={confirmModal.onConfirm}
+        onCancel={() => setConfirmModal({ isOpen: false, message: '', onConfirm: null })}
+        lightsOn={lightsOn}
+      />
+      <LoginModal
+        isOpen={showLoginModal}
+        onLogin={handleLoginSuccess}
+        onCancel={() => {
+          setShowLoginModal(false);
+          setPendingAction(null);
+        }}
+        lightsOn={lightsOn}
+      />
+
+      {/* --- FIXED TOP HUD --- */}
+      <header className="fixed top-0 left-0 right-0 z-40 px-5 sm:px-8 py-4 sm:py-5">
+        <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-4">
+          {/* Links: Name & Rolle */}
+          <div className="flex items-center gap-4">
+            <button onClick={() => scrollToProject(0)} className="text-left group">
+              <div className="font-bold text-sm sm:text-base tracking-tight leading-none">
+                Livio Senti
+              </div>
+              <div className={`text-[11px] font-mono mt-1 ${lightsOn ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                Lernportfolio · Selected Work
+              </div>
+            </button>
+          </div>
+
+          {/* Mitte: Live-Uhr & Kategorie-Filter (Desktop) */}
+          <div className="hidden lg:flex items-center gap-4">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest mr-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+              <span className={lightsOn ? 'text-zinc-500' : 'text-zinc-400'}>{clock}</span>
+            </div>
+            <div
+              className={`flex items-center gap-1 p-1 rounded-full border backdrop-blur-xl ${
+                lightsOn ? 'bg-white/70 border-zinc-200' : 'bg-white/[0.04] border-white/10'
+              }`}
+            >
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-mono uppercase tracking-wider transition-all ${
+                    selectedCategory === cat
+                      ? lightsOn
+                        ? 'bg-zinc-900 text-white font-bold'
+                        : 'bg-white text-black font-bold'
+                      : lightsOn
+                      ? 'text-zinc-600 hover:text-black'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Rechts: Lights Toggle, Index, Admin / Neu */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <button
+              onClick={() => setLightsOn(!lightsOn)}
+              className={`px-3 py-2 rounded-full text-xs font-mono uppercase tracking-wider flex items-center gap-1.5 border backdrop-blur-md transition-all ${
+                lightsOn
+                  ? 'bg-white/70 border-zinc-300 text-zinc-700 hover:bg-zinc-200'
+                  : 'bg-white/[0.04] border-white/15 text-zinc-300 hover:bg-white/10'
+              }`}
+              title="Hell/Dunkel umschalten"
+            >
+              {lightsOn ? <Moon size={13} /> : <Sun size={13} />}
+              <span className="hidden sm:inline">{lightsOn ? 'Lights off' : 'Lights on'}</span>
+            </button>
+
+            <button
+              onClick={() => setIndexDrawerOpen(!indexDrawerOpen)}
+              className={`px-3 py-2 rounded-full text-xs font-mono uppercase tracking-wider flex items-center gap-1.5 border backdrop-blur-md transition-all ${
+                indexDrawerOpen
+                  ? 'bg-green-700 text-white border-green-600'
+                  : lightsOn
+                  ? 'bg-white/70 border-zinc-300 text-zinc-700 hover:bg-zinc-200'
+                  : 'bg-white/[0.04] border-white/15 text-zinc-300 hover:bg-white/10'
+              }`}
+            >
+              <List size={13} />
+              <span>Index</span>
+            </button>
+
+            {isAuthenticated ? (
+              <>
+                <button
+                  onClick={() => handleAuthRequest('create')}
+                  className="px-3.5 py-2 rounded-full text-xs font-mono uppercase tracking-wider font-bold bg-green-700 hover:bg-green-600 text-white flex items-center gap-1.5 transition-all shadow-lg"
+                >
+                  <Plus size={14} /> <span className="hidden sm:inline">Projekt</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setIsAuthenticated(false);
+                    showToast('Abgemeldet.');
+                  }}
+                  className={`p-2 rounded-full border backdrop-blur-md transition-colors ${
+                    lightsOn
+                      ? 'bg-white/70 border-zinc-300 text-green-700 hover:bg-zinc-200'
+                      : 'bg-white/[0.04] border-green-500/40 text-green-400 hover:bg-white/10'
+                  }`}
+                  title="Admin abmelden"
+                >
+                  <Unlock size={14} />
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setShowLoginModal(true)}
+                className={`px-3 py-2 rounded-full text-xs font-mono uppercase tracking-wider flex items-center gap-1.5 border backdrop-blur-md transition-all ${
+                  lightsOn
+                    ? 'bg-white/70 border-zinc-300 text-zinc-600 hover:bg-zinc-200'
+                    : 'bg-white/[0.04] border-white/15 text-zinc-400 hover:text-white hover:bg-white/10'
+                }`}
+                title="Admin Login"
+              >
+                <Lock size={13} />
+                <span className="hidden md:inline">Admin</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* --- INDEX OVERLAY DRAWER --- */}
+      {indexDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex justify-end animate-fade-in"
+          onClick={() => setIndexDrawerOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md h-full p-8 overflow-y-auto border-l flex flex-col ${
+              lightsOn ? 'bg-[#f4f4f0] border-zinc-200 text-zinc-900' : 'bg-[#0d0d10] border-white/10 text-white'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-6 pb-4 border-b border-current/10">
+              <span className="text-xs font-mono uppercase tracking-widest opacity-60">
+                Projekt Index ({filteredProjects.length})
+              </span>
+              <button
+                onClick={() => setIndexDrawerOpen(false)}
+                className="p-2 rounded-full hover:bg-current/10 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Mobile Filter im Drawer */}
+            <div className="flex flex-wrap gap-1.5 mb-6 lg:hidden">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-mono uppercase border ${
+                    selectedCategory === cat
+                      ? lightsOn
+                        ? 'bg-zinc-900 text-white border-zinc-900'
+                        : 'bg-white text-black border-white font-bold'
+                      : 'border-current/15 opacity-60'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2 flex-1">
+              {filteredProjects.map((proj, idx) => (
+                <button
+                  key={proj.id}
+                  onClick={() => scrollToProject(idx)}
+                  className={`w-full text-left p-3.5 rounded-2xl flex items-center gap-4 transition-all group ${
+                    activeIndex === idx
+                      ? lightsOn
+                        ? 'bg-zinc-900 text-white'
+                        : 'bg-white text-black'
+                      : lightsOn
+                      ? 'hover:bg-zinc-200/70'
+                      : 'hover:bg-white/5'
+                  }`}
+                >
+                  <img
+                    src={proj.coverImage}
+                    alt={proj.title}
+                    className="w-14 h-10 object-cover rounded-lg shrink-0 border border-white/10"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-mono uppercase tracking-widest opacity-60">
+                      {padIndex(idx + 1)} · {proj.category}
+                    </div>
+                    <div className="font-bold text-sm truncate">{proj.title}</div>
+                  </div>
+                  <ArrowUpRight size={15} className="opacity-50 group-hover:opacity-100 shrink-0" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- ZENTRIERTE 3D-RAD-GALERIE (UNENDLICH & IN DIE TIEFE GEBOGEN) --- */}
+      <main
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        style={{ perspective: '1350px' }}
+        className="relative z-10 h-full w-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
+      >
+        {projectCount > 0 ? (
+          <div
+            style={{ transformStyle: 'preserve-3d' }}
+            className="relative w-[88vw] sm:w-[72vw] md:w-[60vw] lg:w-[52vw] max-w-[900px] aspect-[16/10] max-h-[52vh] flex items-center justify-center"
+          >
+            {filteredProjects.map((project, index) => {
+              // Kürzester kreisförmiger Abstand auf dem unendlichen Rad
+              let offset = 0;
+              if (projectCount > 1) {
+                offset = index - mod(scrollPos, projectCount);
+                if (offset > projectCount / 2) offset -= projectCount;
+                if (offset < -projectCount / 2) offset += projectCount;
+              }
+
+              // Winkel auf dem 360°-Rad (-PI bis +PI)
+              const angle = projectCount > 1 ? (offset / projectCount) * Math.PI * 2 : 0;
+              const cosA = Math.cos(angle); // 1 vorne, -1 ganz hinten
+              const sinA = Math.sin(angle); // vertikal auf dem Rad
+              const depthFactor = (cosA + 1) / 2; // 1 = ganz vorne, 0 = ganz hinten
+
+              // 3D-Positionierung: dehnt sich deutlich nach hinten und kippt perspektivisch weg
+              const translateY = sinA * 108; // vertikale Kreisbahn in %
+              const translateZ = (cosA - 1) * 560; // tief nach hinten in den Raum (-1120px hinten)
+              const rotateX = -(angle * (180 / Math.PI)) * 0.58; // kippt sauber nach hinten weg
+              const scale = 0.62 + 0.38 * depthFactor;
+              const opacity = Math.pow(depthFactor, 1.35);
+              const blurPx = (1 - depthFactor) * 4.5;
+              const isCentered = Math.abs(offset) < 0.25;
+
+              return (
+                <div
+                  key={project.id}
+                  onClick={() => {
+                    if (dragMovedRef.current) return;
+                    if (isCentered) {
+                      setActiveProjectId(project.id);
+                    } else {
+                      scrollToProject(index);
+                    }
+                  }}
+                  style={{
+                    transform: `translate3d(0, ${translateY}%, ${translateZ}px) rotateX(${rotateX}deg) scale(${scale})`,
+                    opacity,
+                    filter: blurPx > 0.2 ? `blur(${blurPx.toFixed(1)}px)` : 'none',
+                    zIndex: Math.round(depthFactor * 100),
+                    pointerEvents: depthFactor > 0.18 ? 'auto' : 'none'
+                  }}
+                  className={`absolute inset-0 rounded-[1.5rem] sm:rounded-[2.25rem] overflow-hidden border will-change-transform cursor-pointer group transition-shadow duration-300 ${
+                    isCentered
+                      ? lightsOn
+                        ? 'border-zinc-900/25 shadow-[0_30px_80px_rgba(0,0,0,0.2)]'
+                        : 'border-white/25 shadow-[0_40px_110px_rgba(0,0,0,0.95)]'
+                      : lightsOn
+                      ? 'border-zinc-300/60 shadow-lg'
+                      : 'border-white/10 shadow-xl'
+                  }`}
+                >
+                  <img
+                    src={project.coverImage}
+                    alt={project.title}
+                    draggable={false}
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                  />
+
+                  {/* Feiner dunkler Verlauf nur am unteren Rand für Lesbarkeit */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+
+                  {/* Oben links im Bild: Nummer & Modul */}
+                  <div className="absolute top-4 left-4 sm:top-6 sm:left-6 flex items-center gap-2">
+                    <span className="px-3 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-white text-[11px] font-mono uppercase tracking-widest">
+                      {padIndex(index + 1)} / {padIndex(projectCount)}
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-green-700/80 backdrop-blur-md text-white text-[11px] font-mono uppercase tracking-widest font-bold">
+                      {project.category}
+                    </span>
+                  </div>
+
+                  {/* Oben rechts: Löschen (Admin) oder Öffnen-Indikator */}
+                  <div className="absolute top-4 right-4 sm:top-6 sm:right-6 flex items-center gap-2">
+                    {isAuthenticated && !project.isStatic && isCentered && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteRequest(project.id);
+                        }}
+                        className="p-2 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-red-400 hover:bg-red-600 hover:text-white transition-colors"
+                        title="Projekt löschen"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                    <div
+                      className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-white text-[11px] font-mono uppercase tracking-widest transition-all ${
+                        isCentered
+                          ? 'opacity-100 group-hover:bg-white group-hover:text-black'
+                          : 'opacity-0'
+                      }`}
+                    >
+                      <span className="hidden sm:inline">Öffnen</span>
+                      <ArrowUpRight size={14} />
+                    </div>
+                  </div>
+
+                  {/* Unten im Bild: Grosser Titel */}
+                  <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-8 text-white flex items-end justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-mono uppercase tracking-widest text-white/70 mb-1">
+                        {project.role} · ©{project.year}
+                      </div>
+                      <h2 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-none truncate">
+                        {project.title}
+                      </h2>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            className={`p-12 text-center rounded-3xl border border-dashed ${
+              lightsOn ? 'border-zinc-300 text-zinc-500' : 'border-white/15 text-zinc-500'
+            }`}
+          >
+            <p className="text-xs font-mono uppercase tracking-widest mb-4">
+              Keine Projekte in dieser Kategorie
+            </p>
+            <button
+              onClick={() => handleAuthRequest('create')}
+              className="px-6 py-3 rounded-full bg-green-700 text-white text-xs font-mono uppercase tracking-widest font-bold hover:bg-green-600 transition-colors inline-flex items-center gap-2"
+            >
+              <Plus size={15} /> Neues Projekt erstellen
+            </button>
+          </div>
+        )}
+      </main>
+
+      {/* --- RECHTER VERTIKALER SCROLL-INDIKATOR (Fixiert) --- */}
+      {filteredProjects.length > 1 && (
+        <div className="fixed right-4 sm:right-8 top-1/2 -translate-y-1/2 z-40 hidden sm:flex flex-col items-end gap-2.5">
+          {filteredProjects.map((proj, idx) => {
+            const isActive = activeIndex === idx;
+            return (
+              <button
+                key={proj.id}
+                onClick={() => scrollToProject(idx)}
+                className="group flex items-center gap-2.5 py-1"
+                title={proj.title}
+              >
+                <span
+                  className={`text-[10px] font-mono uppercase tracking-widest transition-all ${
+                    isActive
+                      ? 'opacity-100 font-bold'
+                      : 'opacity-0 group-hover:opacity-70'
+                  }`}
+                >
+                  {padIndex(idx + 1)}
+                </span>
+                <span
+                  className={`block h-[2px] rounded-full transition-all duration-300 ${
+                    isActive
+                      ? 'w-8 bg-green-500'
+                      : lightsOn
+                      ? 'w-3 bg-zinc-400 group-hover:w-5 group-hover:bg-zinc-900'
+                      : 'w-3 bg-white/25 group-hover:w-5 group-hover:bg-white'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* --- FIXED BOTTOM HUD (Info zum aktuellen Projekt + Prev/Next) --- */}
+      {currentProject && (
+        <footer className="fixed bottom-0 left-0 right-0 z-40 px-5 sm:px-8 py-4 sm:py-6 pointer-events-none">
+          <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            {/* Unten links: Beschreibung des aktuell zentrierten Projekts */}
+            <div className="max-w-md pointer-events-auto hidden md:block">
+              <div className={`text-[11px] font-mono uppercase tracking-widest mb-1.5 ${lightsOn ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                {padIndex(activeIndex + 1)} / {padIndex(filteredProjects.length)} · {currentProject.category}
+              </div>
+              <p className={`text-sm leading-relaxed line-clamp-2 ${lightsOn ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                {currentProject.description}
+              </p>
+            </div>
+
+            {/* Unten Mitte: Prev / Next + Scroll-Hinweis */}
+            <div className="pointer-events-auto self-center sm:self-end flex items-center gap-2">
+              <div
+                className={`flex items-center gap-1 px-2 py-1.5 rounded-full backdrop-blur-2xl border shadow-xl ${
+                  lightsOn
+                    ? 'bg-white/85 border-zinc-200 text-zinc-900'
+                    : 'bg-zinc-950/80 border-white/15 text-white'
+                }`}
+              >
+                <button
+                  onClick={() => stepProject(-1)}
+                  disabled={projectCount <= 1}
+                  className={`p-2 rounded-full transition-colors disabled:opacity-25 ${
+                    lightsOn ? 'hover:bg-zinc-200' : 'hover:bg-white/10'
+                  }`}
+                  title="Vorheriges Projekt (Pfeil hoch)"
+                >
+                  <ArrowUp size={15} />
+                </button>
+
+                <span className={`px-3 text-[11px] font-mono uppercase tracking-widest ${lightsOn ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                  Scroll / Ziehen
+                </span>
+
+                <button
+                  onClick={() => stepProject(1)}
+                  disabled={projectCount <= 1}
+                  className={`p-2 rounded-full transition-colors disabled:opacity-25 ${
+                    lightsOn ? 'hover:bg-zinc-200' : 'hover:bg-white/10'
+                  }`}
+                  title="Nächstes Projekt (Pfeil runter)"
+                >
+                  <ArrowDown size={15} />
+                </button>
+              </div>
+            </div>
+
+            {/* Unten rechts: Direkter Aktions-Button */}
+            <div className="pointer-events-auto hidden sm:flex items-center gap-2.5">
+              {currentProject.liveUrl && (
+                <a
+                  href={currentProject.liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`px-4 py-2.5 rounded-full text-xs font-mono uppercase tracking-widest border backdrop-blur-md flex items-center gap-1.5 transition-all ${
+                    lightsOn
+                      ? 'bg-white/80 border-zinc-300 text-zinc-800 hover:bg-zinc-900 hover:text-white'
+                      : 'bg-white/[0.05] border-white/15 text-zinc-200 hover:bg-white/15'
+                  }`}
+                >
+                  Live <ExternalLink size={13} />
+                </a>
+              )}
+              <button
+                onClick={() => setActiveProjectId(currentProject.id)}
+                className="px-5 py-2.5 rounded-full text-xs font-mono uppercase tracking-widest font-bold bg-green-700 hover:bg-green-600 text-white flex items-center gap-1.5 shadow-lg transition-all"
+              >
+                Ansehen <ArrowUpRight size={14} />
+              </button>
+            </div>
+          </div>
+        </footer>
+      )}
+    </div>
+  );
+};
+
+export default App;
